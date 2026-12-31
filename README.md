@@ -38,6 +38,37 @@ To use this on your own Bluetooth touchpad right now, open this repo in your cod
 
 Because every cheap touchpad has slightly different packet sizes and firmware quirks, testing it live with an agent takes a few minutes and skips guessing config values blind.
 
+### Default calibration curve (and how to change it)
+
+Out of the box, `src/main.rs` ships with a good-enough default curve tuned to feel close to a laptop Precision Touchpad (gentle slow movement, smooth multi-page flicks, and a ~2 to 3 second inertia tail):
+
+| Raw wheel packet | Vertical output (~Chrome px) | Horizontal output (~Chrome px) |
+| ---: | ---: | ---: |
+| `120` | `24.0u` (`~20 px`) | `19.2u` (`~16 px`) |
+| `240` | `83.6u` (`~70 px`) | `66.9u` (`~56 px`) |
+| `360` | `173.4u` (`~145 px`) | `138.7u` (`~116 px`) |
+| `480` | `291.0u` (`~243 px`) | `232.8u` (`~194 px`) |
+| `600` | `434.9u` (`~362 px`) | `347.9u` (`~290 px`) |
+| `720` | `603.8u` (`~503 px`) | `483.0u` (`~403 px`) |
+| `960` | `1013.4u` (`~845 px`) | `810.7u` (`~676 px`) |
+| `1080` | `1252.7u` (`~1044 px`) | `1002.2u` (`~835 px`) |
+
+Key constants in `ScrollConfig` inside `src/main.rs` if you want to tweak the feel:
+- `scale_y` (`0.20`) and `scale_x` (`0.16`): slow-scroll precision on `120` ticks.
+- `accel_pow` (`1.80`): how aggressively fast flicks scale up.
+- `omega` (`9.0`): decay rate for slow, crisp nudges.
+- Flick glide decay (`2.1`, latched when `rem.abs() >= 350.0`): how long fast flicks keep coasting after your fingers lift. Higher stops sooner; lower coasts longer.
+- `max_event` (`2500.0`) and `max_buf` (`14000.0`): caps for runaway packets and stacked momentum.
+
+### Benchmark one touchpad against the other
+
+If the default feels too slow, too fast, or too floaty for your keyboard, open `tools/scroll_tester.html` in any browser:
+
+1. Click **Record Reference Touchpad** and do a few slow movements and fast bottom-to-top flicks on a touchpad you already like (such as your laptop's built-in pad).
+2. Click **Record Target Trackpad** and repeat the same motions on the Bluetooth keyboard touchpad.
+3. Click **Copy benchmark summary** to grab the JSON (event rate, fractional ratio, min/median/p95/max step size, burst distance, velocity, and coast duration for both).
+4. Compare the two numbers side by side, or paste the JSON straight into your coding agent so it can solve the exact `scale`, `accel_pow`, and flick decay tweaks for you.
+
 ### Quick manual commands
 
 Requires Rust (`rustc` 64-bit Windows, zero external crates):
