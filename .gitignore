@@ -1,0 +1,7 @@
+*.exe
+*.pdb
+*.obj
+*.log
+target/
+.DS_Store
+Thumbs.db

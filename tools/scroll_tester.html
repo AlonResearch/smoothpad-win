@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reference vs Target 2D Scroll Benchmark</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    background: #14161b;
+    color: #e6e9ef;
+    font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: 100vh;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: #1e212a;
+    border: 1px solid #2e3342;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    background: #2b3140;
+    color: #e6e9ef;
+    border: 1px solid #3c4459;
+    border-radius: 6px;
+    padding: 7px 12px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  button:hover { background: #363e52; }
+  button.active-ref { background: #1d6f42; border-color: #2ea043; color: #fff; }
+  button.active-target { background: #9e4b1c; border-color: #db6d28; color: #fff; }
+  button.primary { background: #2f6feb; border-color: #3b7cf5; color: #fff; }
+  button.primary:hover { background: #3b7cf5; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(280px, 1fr));
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .card {
+    background: #1a1d25;
+    border: 1px solid #2e3342;
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-family: Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    height: 108px;
+    overflow-y: auto;
+  }
+  .card h3 {
+    margin: 0 0 4px 0;
+    font-family: system-ui, sans-serif;
+    font-size: 13px;
+    color: #9fb0cc;
+    display: flex;
+    justify-content: space-between;
+  }
+  .card.ref h3 span { color: #3fb950; }
+  .card.target h3 span { color: #f0883e; }
+  #scroller {
+    flex: 1;
+    overflow: scroll;
+    border: 2px solid #3b7cf5;
+    border-radius: 12px;
+    background: #0f1116;
+  }
+  #canvas {
+    position: relative;
+    width: 6000px;
+    height: 6000px;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px);
+    background-size: 80px 80px;
+  }
+  .center {
+    position: absolute;
+    left: 3000px;
+    top: 3000px;
+    transform: translate(-50%, -50%);
+    padding: 14px 22px;
+    border-radius: 10px;
+    background: rgba(59,124,245,0.16);
+    border: 1px solid #3b7cf5;
+    text-align: center;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .marker {
+    position: absolute;
+    padding: 5px 8px;
+    border-radius: 5px;
+    background: #1f2430;
+    border: 1px solid #343b4f;
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    color: #8b9bb8;
+  }
+  .target {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: rgba(240, 136, 62, 0.22);
+    border: 2px solid #f0883e;
+    color: #fff;
+    font-family: Consolas, monospace;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .hint { color: #9fb0cc; font-size: 12px; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div class="btns">
+      <button id="btnRef">1. Record Reference Touchpad</button>
+      <button id="btnTarget">2. Record Target Trackpad</button>
+      <button id="btnStop">Stop Recording</button>
+      <button id="btnCenter">Re-center</button>
+      <button id="btnReset">Clear All</button>
+      <button id="btnCopy" class="primary">Copy Benchmark Summary</button>
+    </div>
+    <div class="hint" id="modeLabel">Idle — click button 1, scroll in the box, then click button 2 and repeat the same motions.</div>
+  </div>
+
+  <div class="stats">
+    <div class="card ref">
+      <h3><span>Reference Touchpad</span><span><em id="refCount">0 events</em> <button id="clearRef" style="padding:2px 8px;font-size:11px;margin-left:8px;">Clear Reference</button></span></h3>
+      <div id="refStats">No data yet.</div>
+    </div>
+    <div class="card target">
+      <h3><span>Target Trackpad</span><span><em id="targetCount">0 events</em> <button id="clearTarget" style="padding:2px 8px;font-size:11px;margin-left:8px;">Clear Target</button></span></h3>
+      <div id="targetStats">No data yet.</div>
+    </div>
+  </div>
+
+  <div id="scroller">
+    <div id="canvas">
+      <div class="center">
+        <strong>START / CENTER</strong><br>
+        Do the same move on both pads: slow down, fast flick down, slow right, fast flick right
+      </div>
+    </div>
+  </div>
+
+<script>
+const scroller = document.getElementById('scroller');
+const canvas = document.getElementById('canvas');
+const btnRef = document.getElementById('btnRef');
+const btnTarget = document.getElementById('btnTarget');
+const btnStop = document.getElementById('btnStop');
+const btnCenter = document.getElementById('btnCenter');
+const btnReset = document.getElementById('btnReset');
+const btnCopy = document.getElementById('btnCopy');
+const modeLabel = document.getElementById('modeLabel');
+const refCount = document.getElementById('refCount');
+const targetCount = document.getElementById('targetCount');
+const refStats = document.getElementById('refStats');
+const targetStats = document.getElementById('targetStats');
+
+for (let x = 0; x <= 6000; x += 400) {
+  for (let y = 0; y <= 6000; y += 400) {
+    if (x === 3000 && y === 3000) continue;
+    const m = document.createElement('div');
+    m.className = 'marker';
+    m.style.left = (x + 6) + 'px';
+    m.style.top = (y + 6) + 'px';
+    const rx = x - 3000, ry = y - 3000;
+    m.textContent = `${rx >= 0 ? 'R' : 'L'}${Math.abs(rx)} ${ry >= 0 ? 'D' : 'U'}${Math.abs(ry)}`;
+    canvas.appendChild(m);
+  }
+}
+
+for (const [label, tx, ty] of [['UP 600', 3000, 2400], ['DOWN 600', 3000, 3600], ['LEFT 600', 2400, 3000], ['RIGHT 600', 3600, 3000]]) {
+  const t = document.createElement('div');
+  t.className = 'target';
+  t.style.left = tx + 'px';
+  t.style.top = ty + 'px';
+  t.textContent = label;
+  canvas.appendChild(t);
+}
+
+let mode = null;
+const data = { ref: [], target: [] };
+
+function centerView() {
+  scroller.scrollLeft = 3000 - scroller.clientWidth / 2;
+  scroller.scrollTop = 3000 - scroller.clientHeight / 2;
+}
+
+function setMode(m) {
+  mode = m;
+  btnRef.className = m === 'ref' ? 'active-ref' : '';
+  btnTarget.className = m === 'target' ? 'active-target' : '';
+  modeLabel.textContent = m === 'ref'
+    ? 'Recording Reference Touchpad… scroll in the blue box below.'
+    : m === 'target'
+      ? 'Recording Target Trackpad… repeat the same motions in the box.'
+      : 'Stopped. Click Copy Benchmark Summary and paste it into chat.';
+  centerView();
+}
+
+function pct(arr, p) {
+  if (!arr.length) return 0;
+  const s = [...arr].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(s.length * p))];
+}
+
+function analyze(evts) {
+  if (!evts.length) return null;
+  const dts = [];
+  for (let i = 1; i < evts.length; i++) {
+    const dt = evts[i].t - evts[i - 1].t;
+    if (dt > 0 && dt < 200) dts.push(dt);
+  }
+  const absY = evts.filter(e => e.dy !== 0).map(e => Math.abs(e.dy));
+  const absX = evts.filter(e => e.dx !== 0).map(e => Math.abs(e.dx));
+  const totalY = absY.reduce((a, b) => a + b, 0);
+  const totalX = absX.reduce((a, b) => a + b, 0);
+  const fracY = absY.length ? absY.filter(v => !Number.isInteger(v) || (v % 100 !== 0 && v % 120 !== 0)).length / absY.length : 0;
+
+  // Segment bursts separated by > 250 ms
+  const bursts = [];
+  let cur = [evts[0]];
+  for (let i = 1; i < evts.length; i++) {
+    if (evts[i].t - evts[i - 1].t > 250) { bursts.push(cur); cur = []; }
+    cur.push(evts[i]);
+  }
+  bursts.push(cur);
+  const burstSummary = bursts.map(b => {
+    const dur = Math.max(1, b[b.length - 1].t - b[0].t);
+    const sy = b.reduce((a, e) => a + e.dy, 0);
+    const sx = b.reduce((a, e) => a + e.dx, 0);
+    return {
+      n: b.length,
+      durMs: Math.round(dur),
+      sumX: Math.round(sx),
+      sumY: Math.round(sy),
+      maxAbsX: Math.round(Math.max(...b.map(e => Math.abs(e.dx)))),
+      maxAbsY: Math.round(Math.max(...b.map(e => Math.abs(e.dy)))),
+      velY: Math.round(Math.abs(sy) / (dur / 1000)),
+      velX: Math.round(Math.abs(sx) / (dur / 1000)),
+    };
+  });
+
+  const medDt = pct(dts, 0.5);
+  return {
+    events: evts.length,
+    deltaModes: [...new Set(evts.map(e => e.dm))],
+    medDtMs: +medDt.toFixed(1),
+    hz: medDt > 0 ? +(1000 / medDt).toFixed(1) : 0,
+    totalX: Math.round(totalX),
+    totalY: Math.round(totalY),
+    yStats: absY.length ? { min: +Math.min(...absY).toFixed(1), med: +pct(absY, 0.5).toFixed(1), p95: +pct(absY, 0.95).toFixed(1), max: +Math.max(...absY).toFixed(1) } : null,
+    xStats: absX.length ? { min: +Math.min(...absX).toFixed(1), med: +pct(absX, 0.5).toFixed(1), p95: +pct(absX, 0.95).toFixed(1), max: +Math.max(...absX).toFixed(1) } : null,
+    fracRatio: +(fracY * 100).toFixed(0),
+    bursts: burstSummary
+  };
+}
+
+function fmtCard(a) {
+  if (!a) return 'No data yet.';
+  const y = a.yStats ? `min=${a.yStats.min} med=${a.yStats.med} p95=${a.yStats.p95} max=${a.yStats.max}` : 'none';
+  const x = a.xStats ? `min=${a.xStats.min} med=${a.xStats.med} p95=${a.xStats.p95} max=${a.xStats.max}` : 'none';
+  return `Rate: ${a.hz} Hz (med dt=${a.medDtMs} ms) | frac/smooth: ${a.fracRatio}% | deltaMode=[${a.deltaModes}]\n` +
+         `dY: ${y} | total|Y|=${a.totalY}\n` +
+         `dX: ${x} | total|X|=${a.totalX}\n` +
+         `Bursts (${a.bursts.length}): ` + a.bursts.slice(0, 8).map(b => `[${b.n}ev ${b.durMs}ms Y=${b.sumY}(max ${b.maxAbsY}, ${b.velY}px/s) X=${b.sumX}(max ${b.maxAbsX})]`).join(' ');
+}
+
+function refresh() {
+  refCount.textContent = `${data.ref.length} events`;
+  targetCount.textContent = `${data.target.length} events`;
+  refStats.textContent = fmtCard(analyze(data.ref));
+  targetStats.textContent = fmtCard(analyze(data.target));
+}
+
+scroller.addEventListener('wheel', (e) => {
+  if (!mode) return;
+  data[mode].push({ t: performance.now(), dx: e.deltaX, dy: e.deltaY, dm: e.deltaMode });
+  refresh();
+}, { passive: true });
+
+btnRef.onclick = () => setMode('ref');
+btnTarget.onclick = () => setMode('target');
+btnStop.onclick = () => setMode(null);
+btnCenter.onclick = centerView;
+btnReset.onclick = () => { data.ref = []; data.target = []; refresh(); centerView(); };
+document.getElementById('clearRef').onclick = () => { data.ref = []; refresh(); centerView(); };
+document.getElementById('clearTarget').onclick = () => { data.target = []; refresh(); centerView(); };
+btnCopy.onclick = () => {
+  const payload = JSON.stringify({ ref: analyze(data.ref), target: analyze(data.target) }, null, 2);
+  let ta = document.getElementById('copyFallback');
+  if (!ta) {
+    ta = document.createElement('textarea');
+    ta.id = 'copyFallback';
+    ta.style.cssText = 'position:fixed;bottom:16px;right:16px;width:440px;height:180px;z-index:99;background:#0f1116;color:#9fd8a8;border:2px solid #3b7cf5;border-radius:10px;padding:10px;font-family:Consolas,monospace;font-size:11px;box-shadow:0 8px 28px rgba(0,0,0,0.6);';
+    document.body.appendChild(ta);
+  }
+  ta.value = payload;
+  ta.focus();
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  if (!ok && navigator.clipboard) { navigator.clipboard.writeText(payload).catch(() => {}); }
+  btnCopy.textContent = ok ? 'Copied!' : 'Shown below (Ctrl+C)';
+  setTimeout(() => { btnCopy.textContent = 'Copy Benchmark Summary'; }, 2000);
+};
+
+window.addEventListener('load', centerView);
+</script>
+</body>
+</html>
