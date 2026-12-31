@@ -111,6 +111,15 @@ Once the core engine settles after daily driving, the plan is to wrap it in a li
 - **Tray icon and startup toggle.** Pause/resume, switch profiles, view live device activity, and launch silently on Windows login.
 - **JSON/TOML config file.** Exportable, shareable community profiles for popular budget Bluetooth keyboard models (without leaking personal instance IDs or MAC addresses).
 
+## Privacy and security
+
+Because this tool listens to Raw Input for both mouse and keyboard on Windows, it is fair to be skeptical of any input utility. Here is exactly what `src/main.rs` does and does not do:
+
+- **Not a keylogger.** It checks only whether `Ctrl` (`VK_CONTROL`, `VK_LCONTROL`, `VK_RCONTROL`) is down and whether it came from the target touchpad's keyboard interface or a real keyboard. Every other key exits immediately and is never stored, logged, or forwarded.
+- **No internet connections.** Zero sockets, HTTP clients, DNS calls, or telemetry. It links only `user32`, `kernel32`, and `winmm`, with zero external crates.
+- **No hidden writes or persistence.** It does not write files to disk, modify the Windows Registry, spawn subprocesses, or install kernel drivers.
+- **Single file, easy to audit.** Everything lives in `src/main.rs` (about 2,200 lines of plain Rust including tests and replay). Before compiling or running it, read it yourself or ask your own coding agent to scan it for network calls, file writes, or unexpected key handling.
+
 ## License
 
 MIT.
