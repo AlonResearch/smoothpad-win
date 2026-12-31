@@ -1,6 +1,6 @@
 # smoothpad-win
 
-Zero-driver Windows utility that makes cheap Bluetooth keyboard touchpads scroll smoothly and stops them from randomly zooming your screen mid-scroll.
+Zero-driver Windows utility that targets a single HID (Human Interface Device), such as a Bluetooth keyboard touchpad, to make it scroll smoothly and stop randomly zooming mid-scroll. Your built-in laptop trackpad, keyboard, and regular physical mouse stay completely untouched unless you want to change them.
 
 ## The problem
 
